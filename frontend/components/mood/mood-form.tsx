@@ -20,11 +20,11 @@ export function MoodForm({ onSuccess }: MoodFormProps) {
   const router = useRouter();
 
   const emotions = [
-    { value: 0, label: "😔", description: "Very Low" },
-    { value: 25, label: "😕", description: "Low" },
-    { value: 50, label: "😊", description: "Neutral" },
-    { value: 75, label: "😃", description: "Good" },
-    { value: 100, label: "🤗", description: "Great" },
+    { value: 0, label: "🤒", description: "Critical" },
+    { value: 25, label: "😷", description: "Unwell" },
+    { value: 50, label: "🩺", description: "Stable" },
+    { value: 75, label: "💊", description: "Improving" },
+    { value: 100, label: "✨", description: "Healthy" },
   ];
 
   const currentEmotion =
@@ -145,7 +145,7 @@ export function MoodForm({ onSuccess }: MoodFormProps) {
         ) : loading ? (
           "Loading..."
         ) : (
-          "Save Mood"
+          "Save Health Status"
         )}
       </Button>
     </div>

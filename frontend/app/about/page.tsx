@@ -3,29 +3,28 @@
 import { motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { Heart, Target, Sparkles } from "lucide-react";
-
-const missions = [
-  {
-    icon: <Heart className="w-8 h-8 text-primary" />,
-    title: "Our Mission",
-    description:
-      "To democratize access to mental health support through ethical AI and blockchain technology, making quality therapeutic care available to everyone, everywhere, at any time.",
-  },
-  {
-    icon: <Target className="w-8 h-8 text-primary" />,
-    title: "Our Vision",
-    description:
-      "A world where mental health support is accessible, private, and personalized, powered by trusted AI agents and secured by blockchain technology.",
-  },
-  {
-    icon: <Sparkles className="w-8 h-8 text-primary" />,
-    title: "Our Values",
-    description:
-      "Privacy, Innovation, Empathy, and Trust form the cornerstone of our platform, ensuring the highest standards of care and security.",
-  },
-];
+import { useLanguage } from "@/lib/contexts/language-context";
 
 export default function AboutPage() {
+  const { t } = useLanguage();
+  
+  const missions = [
+    {
+      icon: <Heart className="w-8 h-8 text-primary" />,
+      title: t("Our Mission"),
+      description: t("To democratize access to disease awareness and early detection through ethical AI, helping people make informed health decisions anytime, anywhere."),
+    },
+    {
+      icon: <Target className="w-8 h-8 text-primary" />,
+      title: t("Our Vision"),
+      description: t("A world where healthcare knowledge is accessible, multilingual, and reliable—powered by trusted AI guidance and integrated with real medical support systems."),
+    },
+    {
+      icon: <Sparkles className="w-8 h-8 text-primary" />,
+      title: t("Our Values"),
+      description: t("Accuracy, Privacy, Accessibility, and Trust form the foundation of our platform, ensuring users receive reliable information while keeping their health data secure."),
+    },
+  ];
   return (
     <div className="container mx-auto px-4 py-24">
       {/* Hero Section */}
@@ -36,11 +35,10 @@ export default function AboutPage() {
         className="text-center mb-20"
       >
         <h1 className="text-4xl font-bold mb-6 bg-gradient-to-r from-primary to-primary/80 bg-clip-text text-transparent">
-          About Aura3.0
+          {t("About Wellie")}
         </h1>
         <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
-          We're revolutionizing mental health support by combining cutting-edge
-          AI technology with the security and transparency of blockchain.
+          {t("We're revolutionizing healthcare awareness by combining advanced AI technology with secure and accessible digital platforms. Our chatbot empowers users to understand their symptoms, get disease-related insights, and connect with doctors seamlessly.")}
         </p>
       </motion.div>
 

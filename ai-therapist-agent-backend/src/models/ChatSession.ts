@@ -7,6 +7,7 @@ export interface IChatMessage {
   metadata?: {
     analysis?: any;
     currentGoal?: string | null;
+    healthQuery?: boolean;
     progress?: {
       emotionalState?: string;
       riskLevel?: number;
@@ -30,6 +31,7 @@ const chatMessageSchema = new Schema<IChatMessage>({
   metadata: {
     analysis: Schema.Types.Mixed,
     currentGoal: String,
+    healthQuery: Boolean,
     progress: {
       emotionalState: String,
       riskLevel: Number,

@@ -60,6 +60,7 @@ import {
 import { ActivityLogger } from "@/components/activities/activity-logger";
 import { useSession } from "@/lib/contexts/session-context";
 import { getAllChatSessions } from "@/lib/api/chat";
+import { useLanguage } from "@/lib/contexts/language-context";
 
 // Add this type definition
 type ActivityLevel = "none" | "low" | "medium" | "high";
@@ -268,6 +269,7 @@ export default function Dashboard() {
   const [currentTime, setCurrentTime] = useState(new Date());
   const router = useRouter();
   const { user } = useSession();
+  const { t } = useLanguage();
 
   // Rename the state variable
   const [insights, setInsights] = useState<
@@ -413,12 +415,12 @@ export default function Dashboard() {
   // Update wellness stats to reflect the changes
   const wellnessStats = [
     {
-      title: "Mood Score",
+      title: "Disease Score",
       value: dailyStats.moodScore ? `${dailyStats.moodScore}%` : "No data",
       icon: Brain,
       color: "text-purple-500",
       bgColor: "bg-purple-500/10",
-      description: "Today's average mood",
+      description: "Today's average disease",
     },
     {
       title: "Completion Rate",
@@ -429,7 +431,7 @@ export default function Dashboard() {
       description: "Perfect completion rate",
     },
     {
-      title: "Therapy Sessions",
+      title: "Chat Sessions",
       value: `${dailyStats.mindfulnessCount} sessions`,
       icon: Heart,
       color: "text-rose-500",
@@ -517,7 +519,7 @@ export default function Dashboard() {
             className="space-y-2"
           >
             <h1 className="text-3xl font-bold text-foreground">
-              Welcome back, {user?.name || "there"}
+              {t("Welcome back")}, {user?.name || t("there")}
             </h1>
             <p className="text-muted-foreground">
               {currentTime.toLocaleDateString("en-US", {
@@ -548,9 +550,9 @@ export default function Dashboard() {
                       <Sparkles className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-lg">Quick Actions</h3>
+                      <h3 className="font-semibold text-lg">{t("Quick Actions")}</h3>
                       <p className="text-sm text-muted-foreground">
-                        Start your wellness journey
+                        {t("Start your wellness journey")}
                       </p>
                     </div>
                   </div>
@@ -571,10 +573,10 @@ export default function Dashboard() {
                         </div>
                         <div className="text-left">
                           <div className="font-semibold text-white">
-                            Start Therapy
+                            {t("Start Chat")}
                           </div>
                           <div className="text-xs text-white/80">
-                            Begin a new session
+                            {t("Begin a new session")}
                           </div>
                         </div>
                       </div>
@@ -597,9 +599,9 @@ export default function Dashboard() {
                           <Heart className="w-5 h-5 text-rose-500" />
                         </div>
                         <div>
-                          <div className="font-medium text-sm">Track Mood</div>
+                          <div className="font-medium text-sm">{t("Track Disease")}</div>
                           <div className="text-xs text-muted-foreground mt-0.5">
-                            How are you feeling?
+                            {t("How are you feeling?")}
                           </div>
                         </div>
                       </Button>
@@ -617,9 +619,9 @@ export default function Dashboard() {
                           <BrainCircuit className="w-5 h-5 text-blue-500" />
                         </div>
                         <div>
-                          <div className="font-medium text-sm">Check-in</div>
+                          <div className="font-medium text-sm">{t("Check-in")}</div>
                           <div className="text-xs text-muted-foreground mt-0.5">
-                            Quick wellness check
+                            {t("Quick wellness check")}
                           </div>
                         </div>
                       </Button>
@@ -634,10 +636,9 @@ export default function Dashboard() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <div>
-                    <CardTitle>Today's Overview</CardTitle>
+                    <CardTitle>{t("Today's Overview")}</CardTitle>
                     <CardDescription>
-                      Your wellness metrics for{" "}
-                      {format(new Date(), "MMMM d, yyyy")}
+                      {t("Your wellness metrics for")} {format(new Date(), "MMMM d, yyyy")}
                     </CardDescription>
                   </div>
                   <Button
@@ -682,10 +683,10 @@ export default function Dashboard() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <BrainCircuit className="w-5 h-5 text-primary" />
-                  Insights
+                  {t("Insights")}
                 </CardTitle>
                 <CardDescription>
-                  Personalized recommendations based on your activity patterns
+                  {t("Personalized recommendations based on your activity patterns")}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -716,8 +717,7 @@ export default function Dashboard() {
                     <div className="text-center text-muted-foreground py-8">
                       <Activity className="w-8 h-8 mx-auto mb-3 opacity-50" />
                       <p>
-                        Complete more activities to receive personalized
-                        insights
+                        {t("Complete more activities to receive personalized insights")}
                       </p>
                     </div>
                   )}
@@ -741,9 +741,9 @@ export default function Dashboard() {
       <Dialog open={showMoodModal} onOpenChange={setShowMoodModal}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>How are you feeling?</DialogTitle>
+            <DialogTitle>{t("How are you feeling?")}</DialogTitle>
             <DialogDescription>
-              Move the slider to track your current mood
+              {t("Move the slider to track your current disease")}
             </DialogDescription>
           </DialogHeader>
           <MoodForm onSuccess={() => setShowMoodModal(false)} />
@@ -756,7 +756,7 @@ export default function Dashboard() {
           <div className="fixed inset-y-0 right-0 w-full max-w-sm bg-background border-l shadow-lg">
             <div className="flex h-full flex-col">
               <div className="flex items-center justify-between px-4 py-3 border-b">
-                <h3 className="font-semibold">AI Check-in</h3>
+                <h3 className="font-semibold">{t("AI Check-in")}</h3>
                 <Button
                   variant="ghost"
                   size="icon"

@@ -41,8 +41,8 @@ export interface ApiResponse {
 }
 
 const API_BASE =
-  process.env.BACKEND_API_URL ||
-  "https://ai-therapist-agent-backend.onrender.com";
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://localhost:3002";
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
@@ -78,16 +78,17 @@ export const createChatSession = async (): Promise<string> => {
 
 export const sendChatMessage = async (
   sessionId: string,
-  message: string
+  message: string,
+  language: string = 'en'
 ): Promise<ApiResponse> => {
   try {
-    console.log(`Sending message to session ${sessionId}:`, message);
+    console.log(`Sending message to session ${sessionId}:`, message, 'Language:', language);
     const response = await fetch(
       `${API_BASE}/chat/sessions/${sessionId}/messages`,
       {
         method: "POST",
         headers: getAuthHeaders(),
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ message, language }),
       }
     );
 

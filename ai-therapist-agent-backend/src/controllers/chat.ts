@@ -10,25 +10,14 @@ import { Types } from "mongoose";
 
 // Initialize Gemini API
 const genAI = new GoogleGenerativeAI(
-  process.env.GEMINI_API_KEY || "AIzaSyBCBz3wQu9Jjd_icCDZf-17CUO_O8IynwI"
+  process.env.GEMINI_API_KEY || "AIzaSyCJ9rq74_Fft04HAjPilJo2GDuYNH2YDTE"
 );
 
 // Create a new chat session
 export const createChatSession = async (req: Request, res: Response) => {
   try {
-    // Check if user is authenticated
-    if (!req.user || !req.user.id) {
-      return res
-        .status(401)
-        .json({ message: "Unauthorized - User not authenticated" });
-    }
-
-    const userId = new Types.ObjectId(req.user.id);
-    const user = await User.findById(userId);
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
+    // Create dummy user for demo
+    const userId = new Types.ObjectId();
 
     // Generate a unique sessionId
     const sessionId = uuidv4();
@@ -60,10 +49,10 @@ export const createChatSession = async (req: Request, res: Response) => {
 export const sendMessage = async (req: Request, res: Response) => {
   try {
     const { sessionId } = req.params;
-    const { message } = req.body;
-    const userId = new Types.ObjectId(req.user.id);
+    const { message, language = 'en' } = req.body;
+    const userId = new Types.ObjectId(); // Demo user
 
-    logger.info("Processing message:", { sessionId, message });
+    logger.info("Processing message:", { sessionId, message, language });
 
     // Find session by sessionId
     const session = await ChatSession.findOne({ sessionId });
@@ -72,90 +61,60 @@ export const sendMessage = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Session not found" });
     }
 
-    if (session.userId.toString() !== userId.toString()) {
-      logger.warn("Unauthorized access attempt:", { sessionId, userId });
-      return res.status(403).json({ message: "Unauthorized" });
+    let prompt;
+    if (language === 'hi') {
+      prompt = `आप एक स्वास्थ्य चैटबॉट हैं। केवल हिंदी में जवाब दें। प्रश्न: ${message}\n\nहिंदी में विस्तार से जवाब दें।`;
+    } else if (language === 'or') {
+      prompt = `ଆପଣ ଏକ ସ୍ୱାସ୍ଥ୍ୟ ଚାଟବଟ୍। କେବଳ ଓଡିଆରେ ଉତ୍ତର ଦିଅନ୍ତୁ। ପ୍ରଶ୍ନ: ${message}\n\nଓଡିଆରେ ବିସ୍ତୃତ ଉତ୍ତର ଦିଅନ୍ତୁ।`;
+    } else {
+      prompt = `You are a health chatbot. Question: ${message}\n\nProvide detailed health information.`;
     }
 
-    // Create Inngest event for message processing
-    const event: InngestEvent = {
-      name: "therapy/session.message",
-      data: {
-        message,
-        history: session.messages,
-        memory: {
-          userProfile: {
-            emotionalState: [],
-            riskLevel: 0,
-            preferences: {},
-          },
-          sessionContext: {
-            conversationThemes: [],
-            currentTechnique: null,
-          },
-        },
-        goals: [],
-        systemPrompt: `You are an AI therapist assistant. Your role is to:
-        1. Provide empathetic and supportive responses
-        2. Use evidence-based therapeutic techniques
-        3. Maintain professional boundaries
-        4. Monitor for risk factors
-        5. Guide users toward their therapeutic goals`,
-      },
-    };
-
-    logger.info("Sending message to Inngest:", { event });
-
-    // Send event to Inngest for logging and analytics
-    await inngest.send(event);
-
-    // Process the message directly using Gemini
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-
-    // Analyze the message
-    const analysisPrompt = `Analyze this therapy message and provide insights. Return ONLY a valid JSON object with no markdown formatting or additional text.
-    Message: ${message}
-    Context: ${JSON.stringify({
-      memory: event.data.memory,
-      goals: event.data.goals,
-    })}
+    // Check if query is health-related first
+    const healthCheckPrompt = `Is this question related to health, medicine, diseases, symptoms, medical conditions, or healthcare? Answer only "YES" or "NO".
+Question: ${message}`;
     
-    Required JSON structure:
-    {
-      "emotionalState": "string",
-      "themes": ["string"],
-      "riskLevel": number,
-      "recommendedApproach": "string",
-      "progressIndicators": ["string"]
-    }`;
-
-    const analysisResult = await model.generateContent(analysisPrompt);
-    const analysisText = analysisResult.response.text().trim();
-    const cleanAnalysisText = analysisText
-      .replace(/```json\n|\n```/g, "")
-      .trim();
-    const analysis = JSON.parse(cleanAnalysisText);
-
-    logger.info("Message analysis:", analysis);
-
-    // Generate therapeutic response
-    const responsePrompt = `${event.data.systemPrompt}
+    const modelNames = [
+      "gemini-1.5-pro",
+      "gemini-2.0-flash", 
+      "gemini-pro-latest",
+      "gemini-1.5-flash"
+    ];
     
-    Based on the following context, generate a therapeutic response:
-    Message: ${message}
-    Analysis: ${JSON.stringify(analysis)}
-    Memory: ${JSON.stringify(event.data.memory)}
-    Goals: ${JSON.stringify(event.data.goals)}
+    let model;
+    for (const modelName of modelNames) {
+      try {
+        model = genAI.getGenerativeModel({ model: modelName });
+        await model.generateContent("test");
+        logger.info(`Using model: ${modelName}`);
+        break;
+      } catch (error: any) {
+        logger.warn(`Model ${modelName} failed:`, error.message);
+        continue;
+      }
+    }
     
-    Provide a response that:
-    1. Addresses the immediate emotional needs
-    2. Uses appropriate therapeutic techniques
-    3. Shows empathy and understanding
-    4. Maintains professional boundaries
-    5. Considers safety and well-being`;
+    if (!model) {
+      throw new Error("All models failed");
+    }
+    
+    const healthCheckResult = await model.generateContent(healthCheckPrompt);
+    const isHealthRelated = healthCheckResult.response.text().trim().toUpperCase().includes("YES");
+    
+    let response;
+    if (!isHealthRelated) {
+      const redirectMessages = {
+        'en': "I'm a health chatbot designed to help with medical and health-related questions. Please ask me about diseases, symptoms, health conditions, prevention, or general health information.",
+        'hi': "मैं एक स्वास्थ्य चैटबॉट हूं जो चिकित्सा और स्वास्थ्य संबंधी प्रश्नों में मदद करने के लिए डिज़ाइन किया गया है। कृपया मुझसे बीमारियों, लक्षणों, स्वास्थ्य स्थितियों, रोकथाम, या सामान्य स्वास्थ्य जानकारी के बारे में पूछें।",
+        'or': "ମୁଁ ଏକ ସ୍ୱାସ୍ଥ୍ୟ ଚାଟବଟ୍ ଯାହା ଚିକିତ୍ସା ଏବଂ ସ୍ୱାସ୍ଥ୍ୟ ସମ୍ବନ୍ଧୀୟ ପ୍ରଶ୍ନରେ ସାହାଯ୍ୟ କରିବା ପାଇଁ ଡିଜାଇନ୍ କରାଯାଇଛି। ଦୟାକରି ମୋତେ ରୋଗ, ଲକ୍ଷଣ, ସ୍ୱାସ୍ଥ୍ୟ ଅବସ୍ଥା, ରୋକଥାମ, କିମ୍ବା ସାଧାରଣ ସ୍ୱାସ୍ଥ୍ୟ ସୂଚନା ବିଷୟରେ ପଚାରନ୍ତୁ।"
+      };
+      response = redirectMessages[language as keyof typeof redirectMessages] || redirectMessages['en'];
+    } else {
+      const result = await model.generateContent(prompt);
+      response = result.response.text();
+    }
 
-    const responseResult = await model.generateContent(responsePrompt);
-    const response = responseResult.response.text().trim();
+    // Response already generated above
 
     logger.info("Generated response:", response);
 
@@ -171,11 +130,7 @@ export const sendMessage = async (req: Request, res: Response) => {
       content: response,
       timestamp: new Date(),
       metadata: {
-        analysis,
-        progress: {
-          emotionalState: analysis.emotionalState,
-          riskLevel: analysis.riskLevel,
-        },
+        healthQuery: true,
       },
     });
 
@@ -187,12 +142,8 @@ export const sendMessage = async (req: Request, res: Response) => {
     res.json({
       response,
       message: response,
-      analysis,
       metadata: {
-        progress: {
-          emotionalState: analysis.emotionalState,
-          riskLevel: analysis.riskLevel,
-        },
+        healthQuery: true,
       },
     });
   } catch (error) {
@@ -208,17 +159,13 @@ export const sendMessage = async (req: Request, res: Response) => {
 export const getSessionHistory = async (req: Request, res: Response) => {
   try {
     const { sessionId } = req.params;
-    const userId = new Types.ObjectId(req.user.id);
+    const userId = new Types.ObjectId(); // Demo user
 
     const session = (await ChatSession.findById(
       sessionId
     ).exec()) as IChatSession;
     if (!session) {
       return res.status(404).json({ message: "Session not found" });
-    }
-
-    if (session.userId.toString() !== userId.toString()) {
-      return res.status(403).json({ message: "Unauthorized" });
     }
 
     res.json({
@@ -252,16 +199,12 @@ export const getChatSession = async (req: Request, res: Response) => {
 export const getChatHistory = async (req: Request, res: Response) => {
   try {
     const { sessionId } = req.params;
-    const userId = new Types.ObjectId(req.user.id);
+    const userId = new Types.ObjectId(); // Demo user
 
     // Find session by sessionId instead of _id
     const session = await ChatSession.findOne({ sessionId });
     if (!session) {
       return res.status(404).json({ message: "Session not found" });
-    }
-
-    if (session.userId.toString() !== userId.toString()) {
-      return res.status(403).json({ message: "Unauthorized" });
     }
 
     res.json(session.messages);

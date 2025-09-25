@@ -14,8 +14,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "AI Therapy Agent",
-  description: "Your personal AI therapy companion",
+  title: "Wellie - AI Health Companion",
+  description: "Your AI agent for disease awareness and health support",
 };
 
 export default function RootLayout({

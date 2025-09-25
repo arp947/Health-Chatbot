@@ -10,6 +10,7 @@ import authRouter from "./routes/auth";
 import chatRouter from "./routes/chat";
 import moodRouter from "./routes/mood";
 import activityRouter from "./routes/activity";
+import imageAnalysisRouter from "./routes/imageAnalysis";
 import { connectDB } from "./utils/db";
 import { inngest } from "./inngest/client";
 import { functions as inngestFunctions } from "./inngest/functions";
@@ -25,6 +26,13 @@ app.use(helmet()); // Security headers
 app.use(cors()); // Enable CORS
 app.use(express.json()); // Parse JSON bodies
 app.use(morgan("dev")); // HTTP request logger
+
+// Add detailed request logging
+app.use((req, res, next) => {
+  console.log(`${new Date().toISOString()} - ${req.method} ${req.url}`);
+  console.log('Body:', req.body);
+  next();
+});
 
 // Set up Inngest endpoint
 app.use(
@@ -42,6 +50,9 @@ app.use("/auth", authRouter);
 app.use("/chat", chatRouter);
 app.use("/api/mood", moodRouter);
 app.use("/api/activity", activityRouter);
+console.log('Registering image analysis routes at /api/image');
+app.use("/api/image", imageAnalysisRouter);
+console.log('Image analysis routes registered');
 
 // Error handling middleware
 app.use(errorHandler);

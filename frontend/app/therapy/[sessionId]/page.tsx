@@ -16,6 +16,10 @@ import {
   Smile,
   PlusCircle,
   MessageSquare,
+  Mic,
+  MicOff,
+  Camera,
+  Upload,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -43,6 +47,26 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatDistanceToNow } from "date-fns";
 import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useSpeechSynthesis, useSpeechRecognition } from "react-speech-kit";
+import { analyzeImage } from "@/lib/api/imageAnalysis";
+import { useLanguage } from "@/lib/contexts/language-context";
 
 interface SuggestedQuestion {
   id: string;
@@ -68,10 +92,10 @@ interface ApiResponse {
 }
 
 const SUGGESTED_QUESTIONS = [
-  { text: "How can I manage my anxiety better?" },
-  { text: "I've been feeling overwhelmed lately" },
-  { text: "Can we talk about improving sleep?" },
-  { text: "I need help with work-life balance" },
+  { text: "What are the symptoms of diabetes?" },
+  { text: "How can I prevent heart disease?" },
+  { text: "Tell me about high blood pressure" },
+  { text: "What should I know about cancer prevention?" },
 ];
 
 const glowAnimation = {
@@ -92,6 +116,7 @@ const COMPLETION_THRESHOLD = 5;
 export default function TherapyPage() {
   const params = useParams();
   const router = useRouter();
+  const { t, currentLanguage } = useLanguage();
   const [message, setMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -107,6 +132,113 @@ export default function TherapyPage() {
     params.sessionId as string
   );
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  
+  // Voice recognition states
+  const [isListening, setIsListening] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const { speak, cancel, speaking } = useSpeechSynthesis();
+  const { listen, listening, stop } = useSpeechRecognition({
+    onResult: (result: string) => {
+      setMessage(result);
+      setIsListening(false);
+    },
+    onError: (error) => {
+      console.error('Speech recognition error:', error);
+      setIsListening(false);
+    },
+  });
+  
+  // Check speech recognition support
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      setSpeechSupported(!!SpeechRecognition);
+    }
+  }, []);
+
+  // Image upload states
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [showImageDialog, setShowImageDialog] = useState(false);
+
+  // Voice recognition handlers
+  const handleVoiceStart = () => {
+    if (!speechSupported) {
+      alert('Speech recognition is not supported in your browser. Please use Chrome or Edge.');
+      return;
+    }
+    
+    if (listening) {
+      stop();
+      setIsListening(false);
+    } else {
+      listen();
+      setIsListening(true);
+    }
+  };
+
+  // Image upload handlers
+  const handleImageSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setSelectedImage(file);
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setImagePreview(e.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleImageAnalysis = async () => {
+    if (!selectedImage || !sessionId) return;
+
+    setShowImageDialog(false);
+    setIsTyping(true);
+
+    try {
+      // Add user message with image
+      const userMessage: ChatMessage = {
+        role: "user",
+        content: `[Image uploaded: ${selectedImage.name}] Please analyze this medical image and provide information about symptoms, prevention, and advice.`,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, userMessage]);
+
+      // Analyze image using the API with language parameter
+      const analysisResult = await analyzeImage(selectedImage, currentLanguage);
+      
+      const assistantMessage: ChatMessage = {
+        role: "assistant",
+        content: analysisResult.analysis,
+        timestamp: new Date(),
+        metadata: {
+          technique: "image-analysis",
+          goal: "Provide health information based on image",
+          progress: {
+            imageAnalyzed: true,
+            filename: analysisResult.metadata.filename,
+          },
+        },
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+      setSelectedImage(null);
+      setImagePreview(null);
+    } catch (error) {
+      console.error("Error analyzing image:", error);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "I apologize, but I'm having trouble analyzing the image right now. Please try again or describe your symptoms in text.",
+          timestamp: new Date(),
+        },
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
 
   const handleNewSession = async () => {
     try {
@@ -114,7 +246,6 @@ export default function TherapyPage() {
       const newSessionId = await createChatSession();
       console.log("New session created:", newSessionId);
 
-      // Update sessions list immediately
       const newSession: ChatSession = {
         sessionId: newSessionId,
         messages: [],
@@ -122,15 +253,10 @@ export default function TherapyPage() {
         updatedAt: new Date(),
       };
 
-      // Update all state in one go
       setSessions((prev) => [newSession, ...prev]);
       setSessionId(newSessionId);
       setMessages([]);
-
-      // Update URL without refresh
       window.history.pushState({}, "", `/therapy/${newSessionId}`);
-
-      // Force a re-render of the chat area
       setIsLoading(false);
     } catch (error) {
       console.error("Failed to create new session:", error);
@@ -247,17 +373,10 @@ export default function TherapyPage() {
       };
       setMessages((prev) => [...prev, userMessage]);
 
-      // Check for stress signals
-      const stressCheck = detectStressSignals(currentMessage);
-      if (stressCheck) {
-        setStressPrompt(stressCheck);
-        setIsTyping(false);
-        return;
-      }
-
       console.log("Sending message to API...");
-      // Send message to API
-      const response = await sendChatMessage(sessionId, currentMessage);
+      console.log("Current language being sent:", currentLanguage);
+      // Send message to API with language parameter
+      const response = await sendChatMessage(sessionId, currentMessage, currentLanguage);
       console.log("Raw API response:", response);
 
       // Parse the response if it's a string
@@ -271,7 +390,7 @@ export default function TherapyPage() {
         content:
           aiResponse.response ||
           aiResponse.message ||
-          "I'm here to support you. Could you tell me more about what's on your mind?",
+          "I'm here to help with your health concerns. Could you tell me more about what you'd like to know?",
         timestamp: new Date(),
         metadata: {
           analysis: aiResponse.analysis || {
@@ -282,7 +401,7 @@ export default function TherapyPage() {
             progressIndicators: [],
           },
           technique: aiResponse.metadata?.technique || "supportive",
-          goal: aiResponse.metadata?.currentGoal || "Provide support",
+          goal: aiResponse.metadata?.currentGoal || "Provide health support",
           progress: aiResponse.metadata?.progress || {
             emotionalState: "neutral",
             riskLevel: 0,
@@ -323,59 +442,6 @@ export default function TherapyPage() {
     );
   }
 
-  const detectStressSignals = (message: string): StressPrompt | null => {
-    const stressKeywords = [
-      "stress",
-      "anxiety",
-      "worried",
-      "panic",
-      "overwhelmed",
-      "nervous",
-      "tense",
-      "pressure",
-      "can't cope",
-      "exhausted",
-    ];
-
-    const lowercaseMsg = message.toLowerCase();
-    const foundKeyword = stressKeywords.find((keyword) =>
-      lowercaseMsg.includes(keyword)
-    );
-
-    if (foundKeyword) {
-      const activities = [
-        {
-          type: "breathing" as const,
-          title: "Breathing Exercise",
-          description:
-            "Follow calming breathing exercises with visual guidance",
-        },
-        {
-          type: "garden" as const,
-          title: "Zen Garden",
-          description: "Create and maintain your digital peaceful space",
-        },
-        {
-          type: "forest" as const,
-          title: "Mindful Forest",
-          description: "Take a peaceful walk through a virtual forest",
-        },
-        {
-          type: "waves" as const,
-          title: "Ocean Waves",
-          description: "Match your breath with gentle ocean waves",
-        },
-      ];
-
-      return {
-        trigger: foundKeyword,
-        activity: activities[Math.floor(Math.random() * activities.length)],
-      };
-    }
-
-    return null;
-  };
-
   const handleSuggestedQuestion = async (text: string) => {
     if (!sessionId) {
       const newSessionId = await createChatSession();
@@ -388,18 +454,6 @@ export default function TherapyPage() {
       const event = new Event("submit") as unknown as React.FormEvent;
       handleSubmit(event);
     }, 0);
-  };
-
-  const handleCompleteSession = async () => {
-    if (isCompletingSession) return;
-    setIsCompletingSession(true);
-    try {
-      setShowNFTCelebration(true);
-    } catch (error) {
-      console.error("Error completing session:", error);
-    } finally {
-      setIsCompletingSession(false);
-    }
   };
 
   const handleSessionSelect = async (selectedSessionId: string) => {
@@ -431,7 +485,7 @@ export default function TherapyPage() {
         <div className="w-80 flex flex-col border-r bg-muted/30">
           <div className="p-4 border-b">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold">Chat Sessions</h2>
+              <h2 className="text-lg font-semibold">{t("Chat Sessions")}</h2>
               <Button
                 variant="ghost"
                 size="icon"
@@ -457,7 +511,7 @@ export default function TherapyPage() {
               ) : (
                 <MessageSquare className="w-4 h-4" />
               )}
-              New Session
+              {t("New Session")}
             </Button>
           </div>
 
@@ -519,7 +573,7 @@ export default function TherapyPage() {
                 <Bot className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-semibold">AI Therapist</h2>
+                <h2 className="font-semibold">{t("AI Health Chatbot")}</h2>
                 <p className="text-sm text-muted-foreground">
                   {messages.length} messages
                 </p>
@@ -552,11 +606,11 @@ export default function TherapyPage() {
                         </motion.div>
                       </div>
                       <span className="bg-gradient-to-r from-primary/90 to-primary bg-clip-text text-transparent">
-                        AI Therapist
+                        AI Health Chatbot
                       </span>
                     </div>
                     <p className="text-muted-foreground mt-2">
-                      How can I assist you today?
+                      {t("How can I help with your health concerns today?")}
                     </p>
                   </div>
                 </div>
@@ -621,8 +675,8 @@ export default function TherapyPage() {
                           <div className="flex items-center justify-between">
                             <p className="font-medium text-sm">
                               {msg.role === "assistant"
-                                ? "AI Therapist"
-                                : "You"}
+                                ? t("AI Health Chatbot")
+                                : t("You")}
                             </p>
                             {msg.metadata?.technique && (
                               <Badge variant="secondary" className="text-xs">
@@ -656,8 +710,8 @@ export default function TherapyPage() {
                       </div>
                     </div>
                     <div className="flex-1 space-y-2">
-                      <p className="font-medium text-sm">AI Therapist</p>
-                      <p className="text-sm text-muted-foreground">Typing...</p>
+                      <p className="font-medium text-sm">{t("AI Health Chatbot")}</p>
+                      <p className="text-sm text-muted-foreground">{t("Typing...")}</p>
                     </div>
                   </motion.div>
                 )}
@@ -666,59 +720,141 @@ export default function TherapyPage() {
             </div>
           )}
 
-          {/* Input area */}
+          {/* Input area with voice and camera buttons */}
           <div className="border-t bg-background/50 backdrop-blur supports-[backdrop-filter]:bg-background/50 p-4">
             <form
               onSubmit={handleSubmit}
-              className="max-w-3xl mx-auto flex gap-4 items-end relative"
+              className="max-w-3xl mx-auto relative"
             >
-              <div className="flex-1 relative group">
-                <textarea
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder={
-                    isChatPaused
-                      ? "Complete the activity to continue..."
-                      : "Ask me anything..."
-                  }
-                  className={cn(
-                    "w-full resize-none rounded-2xl border bg-background",
-                    "p-3 pr-12 min-h-[48px] max-h-[200px]",
-                    "focus:outline-none focus:ring-2 focus:ring-primary/50",
-                    "transition-all duration-200",
-                    "placeholder:text-muted-foreground/70",
-                    (isTyping || isChatPaused) &&
-                      "opacity-50 cursor-not-allowed"
-                  )}
-                  rows={1}
-                  disabled={isTyping || isChatPaused}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
+              <div className="flex gap-2 items-end">
+                <div className="flex-1 relative group">
+                  <textarea
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder={
+                      isChatPaused
+                        ? t("Complete the activity to continue...")
+                        : isListening
+                        ? t("Listening...")
+                        : t("Ask me about health concerns...")
+                    }
+                    className={cn(
+                      "w-full resize-none rounded-2xl border bg-background",
+                      "p-3 pr-24 min-h-[48px] max-h-[200px]",
+                      "focus:outline-none focus:ring-2 focus:ring-primary/50",
+                      "transition-all duration-200",
+                      "placeholder:text-muted-foreground/70",
+                      (isTyping || isChatPaused) &&
+                        "opacity-50 cursor-not-allowed"
+                    )}
+                    rows={1}
+                    disabled={isTyping || isChatPaused}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSubmit(e);
+                      }
+                    }}
+                  />
+                  
+                  {/* Voice and Camera buttons inside input */}
+                  <div className="absolute right-12 bottom-3 flex gap-1">
+                    {/* Voice Button */}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className={cn(
+                        "h-8 w-8 rounded-lg hover:bg-primary/10",
+                        isListening && "bg-red-100 border border-red-300 text-red-600 hover:bg-red-200"
+                      )}
+                      onClick={handleVoiceStart}
+                      disabled={isTyping || isChatPaused}
+                      title={isListening ? "Stop listening" : "Start voice input"}
+                    >
+                      {isListening ? (
+                        <MicOff className="w-4 h-4" />
+                      ) : (
+                        <Mic className="w-4 h-4" />
+                      )}
+                    </Button>
+
+                    {/* Camera Button */}
+                    <Dialog open={showImageDialog} onOpenChange={setShowImageDialog}>
+                      <DialogTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                          disabled={isTyping || isChatPaused}
+                          title="Upload medical image"
+                        >
+                          <Camera className="w-4 h-4" />
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Upload Medical Image</DialogTitle>
+                          <DialogDescription>
+                            Upload an image for medical analysis and advice
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div>
+                            <Label htmlFor="image-upload">Select Image</Label>
+                            <Input
+                              id="image-upload"
+                              type="file"
+                              accept="image/*"
+                              onChange={handleImageSelect}
+                            />
+                          </div>
+                          {imagePreview && (
+                            <div className="mt-4">
+                              <img
+                                src={imagePreview}
+                                alt="Preview"
+                                className="max-w-full h-48 object-contain rounded-lg border"
+                              />
+                            </div>
+                          )}
+                          <Button
+                            onClick={handleImageAnalysis}
+                            disabled={!selectedImage}
+                            className="w-full"
+                          >
+                            <Upload className="w-4 h-4 mr-2" />
+                            Analyze Image
+                          </Button>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+
+                  {/* Send Button */}
+                  <Button
+                    type="submit"
+                    size="icon"
+                    className={cn(
+                      "absolute right-1.5 bottom-3 h-8 w-8",
+                      "rounded-lg transition-all duration-200",
+                      "bg-primary hover:bg-primary/90",
+                      "shadow-sm shadow-primary/20",
+                      (isTyping || isChatPaused || !message.trim()) &&
+                        "opacity-50 cursor-not-allowed",
+                      "group-hover:scale-105 group-focus-within:scale-105"
+                    )}
+                    disabled={isTyping || isChatPaused || !message.trim()}
+                    onClick={(e) => {
                       e.preventDefault();
                       handleSubmit(e);
-                    }
-                  }}
-                />
-                <Button
-                  type="submit"
-                  size="icon"
-                  className={cn(
-                    "absolute right-1.5 bottom-3.5 h-[36px] w-[36px]",
-                    "rounded-xl transition-all duration-200",
-                    "bg-primary hover:bg-primary/90",
-                    "shadow-sm shadow-primary/20",
-                    (isTyping || isChatPaused || !message.trim()) &&
-                      "opacity-50 cursor-not-allowed",
-                    "group-hover:scale-105 group-focus-within:scale-105"
-                  )}
-                  disabled={isTyping || isChatPaused || !message.trim()}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleSubmit(e);
-                  }}
-                >
-                  <Send className="w-4 h-4" />
-                </Button>
+                    }}
+                    title="Send message"
+                  >
+                    <Send className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
             </form>
             <div className="mt-2 text-xs text-center text-muted-foreground">

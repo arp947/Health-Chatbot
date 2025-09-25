@@ -107,10 +107,10 @@ export const AnxietyGames = ({ onGamePlayed }: AnxietyGamesProps) => {
         <CardHeader>
           <CardTitle className="text-xl font-semibold flex items-center gap-2">
             <Gamepad2 className="h-5 w-5 text-primary" />
-            Anxiety Relief Activities
+            Breathing Relief Activities
           </CardTitle>
           <CardDescription>
-            Interactive exercises to help reduce stress and anxiety
+            Interactive exercises to help reduce stress and breathing issues
           </CardDescription>
         </CardHeader>
         <CardContent>
